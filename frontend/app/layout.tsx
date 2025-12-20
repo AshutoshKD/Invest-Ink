@@ -1,0 +1,38 @@
+import type { Metadata } from 'next';
+import './globals.css';
+import { Providers } from './providers';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { Header } from '@/components/layout/Header';
+
+export const metadata: Metadata = {
+  title: 'Invest-Ink | Investment Analysis Platform',
+  description: 'Production-grade investment analysis, portfolio optimization, and trading signals',
+  icons: {
+    icon: '/favicon.ico',
+  },
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" className="dark">
+      <body className="bg-background text-foreground antialiased">
+        <Providers>
+          <div className="flex min-h-screen">
+            <Sidebar />
+            <div className="flex-1 flex flex-col ml-64">
+              <Header />
+              <main className="flex-1 p-6 pt-20">
+                {children}
+              </main>
+            </div>
+          </div>
+        </Providers>
+      </body>
+    </html>
+  );
+}
+

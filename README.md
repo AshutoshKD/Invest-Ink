@@ -4,6 +4,8 @@
 
 A comprehensive Python application for investment analysis, portfolio optimization, and trading signals. Combines technical analysis, fundamental analysis, ML-based predictions, and risk assessment for maximum accuracy.
 
+> 📖 **[See Complete Feature Guide →](docs/FEATURES.md)** - Detailed documentation with examples
+
 > ⚠️ **DISCLAIMER**: This software is for educational and informational purposes only. It does not constitute financial advice. Trading involves substantial risk of loss. Past performance does not guarantee future results. Always do your own research and consult with a qualified financial advisor.
 
 ---
@@ -93,6 +95,26 @@ For enhanced features, add these to your `.env` file:
 - `NEWS_API_KEY`: For news sentiment analysis (free at newsapi.org)
 - `ALPHA_VANTAGE_API_KEY`: Additional data source
 - `POLYGON_API_KEY`: Real-time data
+
+### Frontend Setup (Next.js Dashboard)
+
+```bash
+# Navigate to frontend directory
+cd frontend
+
+# Install Node.js dependencies
+npm install
+
+# Copy environment file
+cp .env.local.example .env.local
+
+# Start development server
+npm run dev
+```
+
+The frontend will be available at `http://localhost:3000`
+
+> **Note:** Make sure the backend API is running on port 8000 before starting the frontend.
 
 ---
 
