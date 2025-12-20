@@ -18,21 +18,21 @@ import { Button } from '@/components/ui/Button';
 import { Badge, SignalBadge } from '@/components/ui/Badge';
 import { Loading } from '@/components/ui/Loading';
 import { SignalDisplay } from '@/components/ui/SignalDisplay';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { formatPercent, cn } from '@/lib/utils';
+import { useAppStore } from '@/lib/store';
 import api from '@/lib/api';
 
-const WATCHLIST = ['AAPL', 'NVDA', 'MSFT', 'GOOGL', 'TSLA', 'META', 'AMZN', 'AMD'];
-
 export default function SignalsPage() {
+  const { watchlist } = useAppStore();
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'buy' | 'sell' | 'hold'>('all');
 
-  // Fetch signals for all watchlist stocks
+  // Fetch signals for user's watchlist (Indian stocks)
   const { data: signals, isLoading, refetch } = useQuery({
-    queryKey: ['signals', WATCHLIST],
+    queryKey: ['signals', watchlist],
     queryFn: async () => {
       const results = await Promise.allSettled(
-        WATCHLIST.map((symbol) => api.getSignal(symbol))
+        watchlist.map((symbol) => api.getSignal(symbol))
       );
       return results
         .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
@@ -62,6 +62,8 @@ export default function SignalsPage() {
     return Minus;
   };
 
+  const formatSymbol = (symbol: string) => symbol.replace('.NS', '').replace('.BO', '');
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -72,7 +74,7 @@ export default function SignalsPage() {
             Signal Center
           </h1>
           <p className="text-muted-foreground mt-1">
-            AI-generated trading signals for your watchlist
+            AI-generated trading signals for your 🇮🇳 Indian watchlist
           </p>
         </div>
 
@@ -98,6 +100,21 @@ export default function SignalsPage() {
             Refresh
           </Button>
         </div>
+      </div>
+
+      {/* Watchlist Notice */}
+      <div className="p-4 bg-primary/5 border border-primary/20 rounded-lg flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium">Signals based on your watchlist ({watchlist.length} stocks)</p>
+          <p className="text-xs text-muted-foreground">
+            Manage your watchlist to get signals for different stocks
+          </p>
+        </div>
+        <Link href="/watchlist">
+          <Button variant="outline" size="sm">
+            Manage Watchlist
+          </Button>
+        </Link>
       </div>
 
       {isLoading ? (
@@ -149,7 +166,7 @@ export default function SignalsPage() {
                         />
                       </div>
                       <div>
-                        <div className="font-semibold">{signal.symbol}</div>
+                        <div className="font-semibold">{formatSymbol(signal.symbol)}</div>
                         <SignalBadge signal={signal.signal} />
                       </div>
                     </div>
@@ -161,6 +178,12 @@ export default function SignalsPage() {
                 </motion.button>
               );
             })}
+            
+            {filteredSignals?.length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                No signals match the selected filter
+              </div>
+            )}
           </div>
 
           {/* Detailed Signal View */}
@@ -271,4 +294,3 @@ export default function SignalsPage() {
     </div>
   );
 }
-

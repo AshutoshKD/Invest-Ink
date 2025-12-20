@@ -186,11 +186,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Update import record
+    // Update import record with appropriate status
+    // - 'completed': all records imported successfully
+    // - 'completed_with_errors': some records failed but at least one succeeded
+    // - 'failed': no records were imported
+    const importStatus = 
+      importedCount === 0 && errors.length > 0
+        ? 'failed'
+        : errors.length > 0
+          ? 'completed_with_errors'
+          : 'completed';
+
     await prisma.csvImport.update({
       where: { id: csvImport.id },
       data: {
-        status: errors.length > 0 ? 'completed' : 'completed',
+        status: importStatus,
         recordsImported: importedCount,
         errorMessage: errors.length > 0 ? errors.join('; ') : null,
         completedAt: new Date(),

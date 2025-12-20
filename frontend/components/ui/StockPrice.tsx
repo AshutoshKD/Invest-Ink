@@ -10,6 +10,7 @@ interface StockPriceProps {
   changePercent?: number;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showIcon?: boolean;
+  currency?: string;
 }
 
 export function StockPrice({
@@ -18,6 +19,7 @@ export function StockPrice({
   changePercent = 0,
   size = 'md',
   showIcon = true,
+  currency = '₹',
 }: StockPriceProps) {
   const isPositive = change >= 0;
   const isNeutral = change === 0;
@@ -47,6 +49,10 @@ export function StockPrice({
 
   const Icon = isNeutral ? Minus : isPositive ? TrendingUp : TrendingDown;
 
+  const formatWithCurrency = (value: number) => {
+    return `${currency}${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+
   return (
     <div className="flex flex-col">
       <motion.span
@@ -55,7 +61,7 @@ export function StockPrice({
         animate={{ opacity: 1, y: 0 }}
         className={cn(sizes[size].price, 'text-foreground')}
       >
-        {formatCurrency(price)}
+        {formatWithCurrency(price)}
       </motion.span>
       <div
         className={cn(
@@ -65,7 +71,7 @@ export function StockPrice({
         )}
       >
         {showIcon && <Icon className={sizes[size].icon} />}
-        <span>{formatCurrency(Math.abs(change))}</span>
+        <span>{formatWithCurrency(Math.abs(change))}</span>
         <span>({formatPercent(changePercent)})</span>
       </div>
     </div>

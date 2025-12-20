@@ -20,24 +20,29 @@ import { Badge } from '@/components/ui/Badge';
 import { Loading } from '@/components/ui/Loading';
 import { StockPrice } from '@/components/ui/StockPrice';
 import { SignalDisplay } from '@/components/ui/SignalDisplay';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { formatPercent, cn } from '@/lib/utils';
+import { formatPrice } from '@/lib/store';
 import api from '@/lib/api';
 
 type TabType = 'signal' | 'technical' | 'fundamental' | 'sentiment';
 
+// Default Indian stock
+const DEFAULT_SYMBOL = 'RELIANCE.NS';
+
 export default function AnalyzePage() {
   const searchParams = useSearchParams();
-  const [symbol, setSymbol] = useState(searchParams.get('symbol') || 'AAPL');
-  const [searchInput, setSearchInput] = useState(symbol);
+  const urlSymbol = searchParams.get('symbol');
+  
+  const [symbol, setSymbol] = useState(urlSymbol || DEFAULT_SYMBOL);
+  const [searchInput, setSearchInput] = useState(urlSymbol?.replace('.NS', '').replace('.BO', '') || 'RELIANCE');
   const [activeTab, setActiveTab] = useState<TabType>('signal');
 
   useEffect(() => {
-    const urlSymbol = searchParams.get('symbol');
     if (urlSymbol) {
       setSymbol(urlSymbol);
-      setSearchInput(urlSymbol);
+      setSearchInput(urlSymbol.replace('.NS', '').replace('.BO', ''));
     }
-  }, [searchParams]);
+  }, [urlSymbol]);
 
   // Fetch quote
   const { data: quote, isLoading: quoteLoading, refetch: refetchQuote } = useQuery({
@@ -77,7 +82,12 @@ export default function AnalyzePage() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
-      setSymbol(searchInput.toUpperCase());
+      let newSymbol = searchInput.toUpperCase();
+      // Add .NS suffix for NSE stocks if not present
+      if (!newSymbol.includes('.')) {
+        newSymbol = `${newSymbol}.NS`;
+      }
+      setSymbol(newSymbol);
     }
   };
 
@@ -88,6 +98,8 @@ export default function AnalyzePage() {
     { id: 'sentiment' as TabType, label: 'Sentiment', icon: MessageSquare },
   ];
 
+  const displaySymbol = symbol.replace('.NS', '').replace('.BO', '');
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -95,7 +107,7 @@ export default function AnalyzePage() {
         <div>
           <h1 className="text-3xl font-bold">Stock Analyzer</h1>
           <p className="text-muted-foreground mt-1">
-            Comprehensive analysis with AI-powered signals
+            Comprehensive analysis with AI-powered signals for NSE/BSE stocks
           </p>
         </div>
 
@@ -106,7 +118,7 @@ export default function AnalyzePage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value.toUpperCase())}
-              placeholder="Enter symbol..."
+              placeholder="e.g., RELIANCE, TCS, INFY"
               className="w-48 h-10 pl-10 pr-4 bg-secondary rounded-lg border border-border focus:border-primary focus:ring-1 focus:ring-primary outline-none text-sm"
             />
           </div>
@@ -121,10 +133,10 @@ export default function AnalyzePage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/20 to-blue-600/20 flex items-center justify-center text-2xl font-bold text-primary">
-                  {symbol.slice(0, 2)}
+                  {displaySymbol.slice(0, 2)}
                 </div>
                 <div>
-                  <h2 className="text-2xl font-bold">{symbol}</h2>
+                  <h2 className="text-2xl font-bold">{displaySymbol}</h2>
                   <p className="text-muted-foreground">{quote.name}</p>
                 </div>
               </div>
@@ -133,6 +145,7 @@ export default function AnalyzePage() {
                 change={quote.change}
                 changePercent={quote.change_percent}
                 size="lg"
+                currency="₹"
               />
               <Button variant="outline" size="sm" onClick={() => refetchQuote()}>
                 <RefreshCw className="w-4 h-4 mr-2" />
@@ -143,12 +156,12 @@ export default function AnalyzePage() {
             <div className="grid grid-cols-4 gap-4 mt-6 pt-6 border-t border-border">
               <div>
                 <p className="text-sm text-muted-foreground">Volume</p>
-                <p className="text-lg font-semibold">{quote.volume?.toLocaleString()}</p>
+                <p className="text-lg font-semibold">{quote.volume?.toLocaleString('en-IN')}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Market Cap</p>
                 <p className="text-lg font-semibold">
-                  {quote.market_cap ? formatCurrency(quote.market_cap, true) : 'N/A'}
+                  {quote.market_cap ? `₹${(quote.market_cap / 1e7).toFixed(2)} Cr` : 'N/A'}
                 </p>
               </div>
               <div>
@@ -158,8 +171,10 @@ export default function AnalyzePage() {
                 </p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">52W Range</p>
-                <p className="text-lg font-semibold">-</p>
+                <p className="text-sm text-muted-foreground">Exchange</p>
+                <p className="text-lg font-semibold">
+                  {symbol.includes('.BO') ? 'BSE' : 'NSE'}
+                </p>
               </div>
             </div>
           </CardContent>
@@ -273,7 +288,7 @@ export default function AnalyzePage() {
                       {technical.support_levels.map((level, i) => (
                         <div key={i} className="flex justify-between py-1">
                           <span className="text-success">S{i + 1}</span>
-                          <span className="font-mono">{formatCurrency(level)}</span>
+                          <span className="font-mono">₹{level.toLocaleString('en-IN')}</span>
                         </div>
                       ))}
                     </div>
@@ -282,7 +297,7 @@ export default function AnalyzePage() {
                       {technical.resistance_levels.map((level, i) => (
                         <div key={i} className="flex justify-between py-1">
                           <span className="text-danger">R{i + 1}</span>
-                          <span className="font-mono">{formatCurrency(level)}</span>
+                          <span className="font-mono">₹{level.toLocaleString('en-IN')}</span>
                         </div>
                       ))}
                     </div>
@@ -330,7 +345,7 @@ export default function AnalyzePage() {
                       <div className="mt-4 p-4 bg-primary/10 rounded-lg border border-primary/20">
                         <p className="text-sm text-muted-foreground">Fair Value Estimate</p>
                         <p className="text-2xl font-bold text-primary">
-                          {formatCurrency(fundamental.fair_value_estimate)}
+                          ₹{fundamental.fair_value_estimate.toLocaleString('en-IN')}
                         </p>
                         {fundamental.upside_potential && (
                           <p className={cn('text-sm', fundamental.upside_potential > 0 ? 'text-success' : 'text-danger')}>
@@ -435,4 +450,3 @@ export default function AnalyzePage() {
     </div>
   );
 }
-

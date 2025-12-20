@@ -3,13 +3,18 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
+interface RouteParams {
+  params: { id: string };
+}
+
 // GET /api/portfolio/[id]/holdings - Get portfolio holdings
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: RouteParams
 ) {
   try {
     const session = await getServerSession(authOptions);
+    const { id } = params;
     
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +22,7 @@ export async function GET(
 
     const portfolio = await prisma.portfolio.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
       include: {
@@ -41,10 +46,11 @@ export async function GET(
 // POST /api/portfolio/[id]/holdings - Add new holding
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: RouteParams
 ) {
   try {
     const session = await getServerSession(authOptions);
+    const { id } = params;
     
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -63,7 +69,7 @@ export async function POST(
     // Verify portfolio ownership
     const portfolio = await prisma.portfolio.findFirst({
       where: {
-        id: params.id,
+        id,
         userId: session.user.id,
       },
     });
@@ -75,7 +81,7 @@ export async function POST(
     // Check if holding already exists
     const existingHolding = await prisma.holding.findFirst({
       where: {
-        portfolioId: params.id,
+        portfolioId: id,
         symbol: symbol.toUpperCase(),
       },
     });
@@ -99,7 +105,7 @@ export async function POST(
       // Create transaction record
       await prisma.transaction.create({
         data: {
-          portfolioId: params.id,
+          portfolioId: id,
           holdingId: updated.id,
           symbol: symbol.toUpperCase(),
           transactionType: 'BUY',
@@ -116,7 +122,7 @@ export async function POST(
     // Create new holding
     const holding = await prisma.holding.create({
       data: {
-        portfolioId: params.id,
+        portfolioId: id,
         symbol: symbol.toUpperCase(),
         quantity: Number(quantity),
         avgCost: Number(avgCost),
@@ -128,7 +134,7 @@ export async function POST(
     // Create transaction record
     await prisma.transaction.create({
       data: {
-        portfolioId: params.id,
+        portfolioId: id,
         holdingId: holding.id,
         symbol: symbol.toUpperCase(),
         transactionType: 'BUY',
@@ -143,6 +149,71 @@ export async function POST(
   } catch (error) {
     console.error('Error adding holding:', error);
     return NextResponse.json({ error: 'Failed to add holding' }, { status: 500 });
+  }
+}
+
+// DELETE /api/portfolio/[id]/holdings?holdingId=xxx - Delete a holding
+export async function DELETE(
+  request: NextRequest,
+  { params }: RouteParams
+) {
+  try {
+    const session = await getServerSession(authOptions);
+    const { id } = params;
+    
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Get holdingId from query params
+    const { searchParams } = new URL(request.url);
+    const holdingId = searchParams.get('holdingId');
+
+    if (!holdingId) {
+      return NextResponse.json(
+        { error: 'holdingId query parameter is required' },
+        { status: 400 }
+      );
+    }
+
+    // Verify portfolio ownership
+    const portfolio = await prisma.portfolio.findFirst({
+      where: {
+        id,
+        userId: session.user.id,
+      },
+    });
+
+    if (!portfolio) {
+      return NextResponse.json({ error: 'Portfolio not found' }, { status: 404 });
+    }
+
+    // Verify holding belongs to this portfolio
+    const holding = await prisma.holding.findFirst({
+      where: {
+        id: holdingId,
+        portfolioId: id,
+      },
+    });
+
+    if (!holding) {
+      return NextResponse.json({ error: 'Holding not found' }, { status: 404 });
+    }
+
+    // Delete associated transactions first (foreign key constraint)
+    await prisma.transaction.deleteMany({
+      where: { holdingId },
+    });
+
+    // Delete the holding
+    await prisma.holding.delete({
+      where: { id: holdingId },
+    });
+
+    return NextResponse.json({ success: true, deleted: holdingId });
+  } catch (error) {
+    console.error('Error deleting holding:', error);
+    return NextResponse.json({ error: 'Failed to delete holding' }, { status: 500 });
   }
 }
 

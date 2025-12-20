@@ -32,93 +32,126 @@ class PortfolioManager:
     Manages portfolios including creation, modification, and analysis.
     """
 
-    # Starter portfolio templates
+    # Starter portfolio templates - Indian Market (NSE/BSE)
     STARTER_PORTFOLIOS = {
         "conservative": StarterPortfolio(
             name="Conservative Income",
-            description="Low-risk portfolio focused on stability and income",
+            description="Low-risk portfolio focused on stability and dividends",
             risk_level="conservative",
             allocation={
-                "VTI": 30.0,   # Total US Stock Market
-                "BND": 40.0,   # Total Bond Market
-                "VIG": 15.0,   # Dividend Appreciation
-                "VTIP": 10.0,  # Inflation-Protected Bonds
-                "CASH": 5.0,   # Cash reserve
+                "HDFCBANK.NS": 20.0,   # HDFC Bank - Banking
+                "TCS.NS": 15.0,        # TCS - IT Services
+                "HINDUNILVR.NS": 15.0, # HUL - FMCG
+                "ITC.NS": 15.0,        # ITC - FMCG/Dividend
+                "NESTLEIND.NS": 10.0,  # Nestle - FMCG
+                "POWERGRID.NS": 10.0,  # Power Grid - Utilities
+                "NIFTYBEES.NS": 10.0,  # Nifty ETF
+                "CASH": 5.0,           # Cash reserve
             },
-            expected_return=5.5,
-            expected_volatility=8.0,
-            expected_sharpe=0.45,
+            expected_return=10.0,
+            expected_volatility=12.0,
+            expected_sharpe=0.55,
             sectors={
-                "Broad Market Equity": 45.0,
-                "Fixed Income": 50.0,
+                "Banking": 20.0,
+                "IT Services": 15.0,
+                "FMCG": 40.0,
+                "Utilities": 10.0,
+                "Index ETF": 10.0,
                 "Cash": 5.0,
             },
             rationale=[
-                "40% bonds for stability and income",
-                "30% broad market exposure for growth",
-                "15% dividend stocks for income + growth",
-                "10% inflation protection",
-                "5% cash for opportunities",
+                "Focus on blue-chip dividend-paying stocks",
+                "20% in stable banking sector",
+                "40% in defensive FMCG for stability",
+                "15% IT for consistent growth",
+                "10% utilities for dividend income",
+                "Nifty ETF for broad market exposure",
             ],
-            min_investment=5000.0,
+            min_investment=100000.0,  # ₹1 Lakh minimum
         ),
         "moderate": StarterPortfolio(
             name="Balanced Growth",
             description="Balanced portfolio for moderate risk tolerance",
             risk_level="moderate",
             allocation={
-                "VTI": 40.0,   # Total US Stock Market
-                "VXUS": 20.0,  # International Stocks
-                "BND": 20.0,   # Total Bond Market
-                "VNQ": 10.0,   # Real Estate
-                "VGT": 10.0,   # Technology
+                "RELIANCE.NS": 15.0,   # Reliance - Conglomerate
+                "HDFCBANK.NS": 12.0,   # HDFC Bank - Banking
+                "INFY.NS": 12.0,       # Infosys - IT
+                "TCS.NS": 10.0,        # TCS - IT
+                "ICICIBANK.NS": 10.0,  # ICICI Bank - Banking
+                "BHARTIARTL.NS": 8.0,  # Airtel - Telecom
+                "TITAN.NS": 8.0,       # Titan - Consumer
+                "LT.NS": 8.0,          # L&T - Infrastructure
+                "SBIN.NS": 7.0,        # SBI - Banking
+                "BAJFINANCE.NS": 5.0,  # Bajaj Finance - NBFC
+                "NIFTYBEES.NS": 5.0,   # Nifty ETF
             },
-            expected_return=8.0,
-            expected_volatility=14.0,
-            expected_sharpe=0.50,
+            expected_return=14.0,
+            expected_volatility=18.0,
+            expected_sharpe=0.58,
             sectors={
-                "US Equity": 50.0,
-                "International Equity": 20.0,
-                "Fixed Income": 20.0,
-                "Real Estate": 10.0,
+                "Conglomerate": 15.0,
+                "Banking/Finance": 34.0,
+                "IT Services": 22.0,
+                "Telecom": 8.0,
+                "Consumer": 8.0,
+                "Infrastructure": 8.0,
+                "Index ETF": 5.0,
             },
             rationale=[
-                "60% equity for growth (40% US, 20% international)",
-                "20% bonds for stability",
-                "10% real estate for diversification",
-                "10% tech for growth potential",
+                "Diversified across sectors for balance",
+                "Strong banking exposure (34%) for India growth",
+                "22% IT for global competitiveness",
+                "Reliance for conglomerate diversification",
+                "Infrastructure play via L&T",
+                "Consumer discretionary via Titan",
             ],
-            min_investment=5000.0,
+            min_investment=100000.0,  # ₹1 Lakh minimum
         ),
         "aggressive": StarterPortfolio(
             name="Growth Focused",
-            description="Higher risk portfolio focused on maximum growth",
+            description="Higher risk portfolio for maximum growth",
             risk_level="aggressive",
             allocation={
-                "VTI": 35.0,   # Total US Stock Market
-                "QQQ": 25.0,   # Nasdaq 100
-                "VXUS": 15.0,  # International Stocks
-                "VGT": 10.0,   # Technology
-                "ARKK": 10.0,  # Innovation
-                "VNQ": 5.0,    # Real Estate
+                "RELIANCE.NS": 12.0,    # Reliance
+                "INFY.NS": 10.0,        # Infosys
+                "HDFCBANK.NS": 10.0,    # HDFC Bank
+                "TATAMOTORS.NS": 8.0,   # Tata Motors - Auto
+                "BAJFINANCE.NS": 8.0,   # Bajaj Finance
+                "ADANIENT.NS": 7.0,     # Adani Enterprises
+                "ZOMATO.NS": 6.0,       # Zomato - Tech
+                "IRCTC.NS": 6.0,        # IRCTC
+                "TATASTEEL.NS": 6.0,    # Tata Steel
+                "TITAN.NS": 6.0,        # Titan
+                "LT.NS": 6.0,           # L&T
+                "SUNPHARMA.NS": 5.0,    # Sun Pharma
+                "DMART.NS": 5.0,        # DMart
+                "MARUTI.NS": 5.0,       # Maruti
             },
-            expected_return=12.0,
-            expected_volatility=22.0,
-            expected_sharpe=0.48,
+            expected_return=18.0,
+            expected_volatility=25.0,
+            expected_sharpe=0.52,
             sectors={
-                "US Equity": 60.0,
-                "Technology": 35.0,
-                "International Equity": 15.0,
-                "Real Estate": 5.0,
+                "Conglomerate": 19.0,
+                "Banking/Finance": 18.0,
+                "IT Services": 10.0,
+                "Auto": 13.0,
+                "Metals": 6.0,
+                "Tech/Platform": 6.0,
+                "Consumer": 11.0,
+                "Infrastructure": 6.0,
+                "Pharma": 5.0,
+                "Retail": 5.0,
             },
             rationale=[
-                "High equity allocation (90%) for maximum growth",
-                "Heavy tech weighting for innovation exposure",
-                "International diversification",
-                "Small real estate allocation",
-                "No bonds - focus on capital appreciation",
+                "High growth potential across sectors",
+                "Exposure to new-age tech (Zomato)",
+                "Auto sector for EV transition",
+                "Infrastructure for govt capex",
+                "Broader diversification for risk management",
+                "Higher volatility for potential returns",
             ],
-            min_investment=10000.0,
+            min_investment=200000.0,  # ₹2 Lakh minimum
         ),
     }
 

@@ -15,13 +15,14 @@ import {
   Percent,
   Upload,
   X,
+  Trash2,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Loading } from '@/components/ui/Loading';
 import { ImportCSV } from '@/components/portfolio/ImportCSV';
 import { cn } from '@/lib/utils';
-import { useAppStore, formatPrice, formatIndianNumber } from '@/lib/store';
+import { formatIndianNumber } from '@/lib/store';
 import api from '@/lib/api';
 
 interface Holding {
@@ -45,7 +46,6 @@ interface Portfolio {
 
 export default function PortfolioPage() {
   const { data: session } = useSession();
-  const { market } = useAppStore();
   const queryClient = useQueryClient();
   
   const [activeTab, setActiveTab] = useState<'positions' | 'performance'>('positions');
@@ -131,11 +131,26 @@ export default function PortfolioPage() {
     },
   });
 
+  // Delete holding mutation
+  const deleteHoldingMutation = useMutation({
+    mutationFn: async (holdingId: string) => {
+      const res = await fetch(`/api/portfolio/${defaultPortfolio.id}/holdings?holdingId=${holdingId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Failed to delete holding');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['portfolios'] });
+    },
+  });
+
   const handleAddHolding = () => {
     if (!newHolding.symbol || !newHolding.quantity || !newHolding.avgCost) return;
     
     let symbol = newHolding.symbol.toUpperCase();
-    if (market === 'IN' && !symbol.includes('.')) {
+    // Always add .NS suffix for Indian stocks if not present
+    if (!symbol.includes('.')) {
       symbol = `${symbol}.NS`;
     }
     
@@ -156,11 +171,7 @@ export default function PortfolioPage() {
   );
   const totalPnLPercent = totalCost > 0 ? ((totalValue - totalCost) / totalCost) * 100 : 0;
 
-  const currency = market === 'IN' ? '₹' : '$';
-  const formatValue = (value: number) => {
-    if (market === 'IN') return formatIndianNumber(value);
-    return formatPrice(value, market);
-  };
+  const formatSymbol = (symbol: string) => symbol.replace('.NS', '').replace('.BO', '');
 
   // Not logged in
   if (!session) {
@@ -169,7 +180,7 @@ export default function PortfolioPage() {
         <Briefcase className="w-16 h-16 text-muted-foreground mb-4" />
         <h2 className="text-2xl font-bold mb-2">Sign in to view your portfolio</h2>
         <p className="text-muted-foreground mb-6">
-          Track your investments, import from Groww, and get personalized insights.
+          Track your NSE/BSE investments, import from Groww, and get personalized insights.
         </p>
         <Button onClick={() => window.location.href = '/login'}>
           Sign In
@@ -192,7 +203,7 @@ export default function PortfolioPage() {
             {defaultPortfolio?.name || 'My Portfolio'}
           </h1>
           <p className="text-muted-foreground mt-1">
-            {market === 'IN' ? '🇮🇳' : '🇺🇸'} Track and manage your investments
+            🇮🇳 Track and manage your NSE/BSE investments
           </p>
         </div>
 
@@ -221,7 +232,7 @@ export default function PortfolioPage() {
                   animate={{ opacity: 1, y: 0 }}
                   className="text-4xl font-bold"
                 >
-                  {formatValue(totalValue)}
+                  {formatIndianNumber(totalValue)}
                 </motion.h2>
                 <div
                   className={cn(
@@ -235,7 +246,7 @@ export default function PortfolioPage() {
                     <TrendingDown className="w-5 h-5" />
                   )}
                   <span className="text-lg font-semibold">
-                    {formatValue(Math.abs(totalPnL))} ({totalPnLPercent >= 0 ? '+' : ''}{totalPnLPercent.toFixed(2)}%)
+                    {formatIndianNumber(Math.abs(totalPnL))} ({totalPnLPercent >= 0 ? '+' : ''}{totalPnLPercent.toFixed(2)}%)
                   </span>
                   <span className="text-sm text-muted-foreground">total P&L</span>
                 </div>
@@ -266,7 +277,7 @@ export default function PortfolioPage() {
               <p className="text-sm text-muted-foreground">Invested</p>
               <Percent className="w-5 h-5 text-warning" />
             </div>
-            <div className="text-3xl font-bold">{formatValue(totalCost)}</div>
+            <div className="text-3xl font-bold">{formatIndianNumber(totalCost)}</div>
             <p className="text-sm text-muted-foreground mt-1">
               total investment
             </p>
@@ -335,6 +346,7 @@ export default function PortfolioPage() {
                       <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Current</th>
                       <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Value</th>
                       <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">P&L</th>
+                      <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -349,10 +361,10 @@ export default function PortfolioPage() {
                         <td className="py-4 px-4">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold">
-                              {holding.symbol.replace('.NS', '').replace('.BO', '').slice(0, 2)}
+                              {formatSymbol(holding.symbol).slice(0, 2)}
                             </div>
                             <span className="font-semibold">
-                              {holding.symbol.replace('.NS', '').replace('.BO', '')}
+                              {formatSymbol(holding.symbol)}
                             </span>
                           </div>
                         </td>
@@ -360,21 +372,31 @@ export default function PortfolioPage() {
                           {Number(holding.quantity).toFixed(0)}
                         </td>
                         <td className="py-4 px-4 text-right font-mono">
-                          {currency}{Number(holding.avgCost).toFixed(2)}
+                          ₹{Number(holding.avgCost).toFixed(2)}
                         </td>
                         <td className="py-4 px-4 text-right font-mono font-semibold">
-                          {currency}{(holding.currentPrice || 0).toFixed(2)}
+                          ₹{(holding.currentPrice || 0).toFixed(2)}
                         </td>
                         <td className="py-4 px-4 text-right font-mono font-semibold">
-                          {currency}{(holding.value || 0).toLocaleString()}
+                          ₹{(holding.value || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="py-4 px-4 text-right">
                           <div className={cn('font-semibold', (holding.pnl || 0) >= 0 ? 'text-success' : 'text-danger')}>
-                            {currency}{Math.abs(holding.pnl || 0).toFixed(0)}
+                            ₹{Math.abs(holding.pnl || 0).toFixed(0)}
                           </div>
                           <div className={cn('text-xs', (holding.pnlPercent || 0) >= 0 ? 'text-success' : 'text-danger')}>
                             {(holding.pnlPercent || 0) >= 0 ? '+' : ''}{(holding.pnlPercent || 0).toFixed(2)}%
                           </div>
+                        </td>
+                        <td className="py-4 px-4 text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => deleteHoldingMutation.mutate(holding.id)}
+                            className="text-danger hover:text-danger hover:bg-danger/10"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
                         </td>
                       </motion.tr>
                     ))}
@@ -406,7 +428,7 @@ export default function PortfolioPage() {
                   >
                     <div className="flex justify-between text-sm mb-1">
                       <span className="font-medium">
-                        {holding.symbol.replace('.NS', '').replace('.BO', '')}
+                        {formatSymbol(holding.symbol)}
                       </span>
                       <span>{allocation.toFixed(1)}%</span>
                     </div>
@@ -453,11 +475,11 @@ export default function PortfolioPage() {
                     type="text"
                     value={newHolding.symbol}
                     onChange={(e) => setNewHolding({ ...newHolding, symbol: e.target.value.toUpperCase() })}
-                    placeholder={market === 'IN' ? 'e.g., RELIANCE' : 'e.g., AAPL'}
+                    placeholder="e.g., RELIANCE, TCS, INFY"
                     className="w-full h-10 px-3 bg-secondary rounded-lg border border-border focus:border-primary outline-none"
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    {market === 'IN' ? '.NS suffix will be added automatically' : 'Enter US stock symbol'}
+                    .NS suffix will be added automatically for NSE stocks
                   </p>
                 </div>
 
@@ -476,13 +498,13 @@ export default function PortfolioPage() {
 
                 <div>
                   <label className="text-sm text-muted-foreground mb-2 block">
-                    Average Cost ({currency})
+                    Average Cost (₹)
                   </label>
                   <input
                     type="number"
                     value={newHolding.avgCost}
                     onChange={(e) => setNewHolding({ ...newHolding, avgCost: e.target.value })}
-                    placeholder="Average buy price"
+                    placeholder="Average buy price in ₹"
                     className="w-full h-10 px-3 bg-secondary rounded-lg border border-border focus:border-primary outline-none"
                   />
                 </div>

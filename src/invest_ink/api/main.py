@@ -4,6 +4,7 @@ Invest-Ink REST API.
 Provides HTTP endpoints for all investment analysis features.
 """
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -22,6 +23,9 @@ from invest_ink.risk.assessment import risk_assessor
 from invest_ink.scanner.market import market_scanner, ScanCriteria, ScanType
 from invest_ink.portfolio.manager import portfolio_manager
 from invest_ink.portfolio.optimizer import portfolio_optimizer, OptimizationConstraints
+from invest_ink.cache import cache, cache_key, CACHE_TTL
+
+logger = logging.getLogger(__name__)
 
 # Create FastAPI app
 app = FastAPI(
@@ -149,7 +153,12 @@ class ScanResponse(BaseModel):
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "healthy", "version": __version__, "timestamp": datetime.now().isoformat()}
+    return {
+        "status": "healthy",
+        "version": __version__,
+        "timestamp": datetime.now().isoformat(),
+        "cache": "enabled" if cache.is_available() else "disabled",
+    }
 
 
 # Quote endpoints
@@ -177,11 +186,19 @@ async def get_quote(symbol: str):
 async def analyze_technical(symbol: str):
     """Perform technical analysis on a stock."""
     try:
+        # Check cache first
+        key = cache_key("technical", symbol.upper())
+        cached = cache.get(key)
+        if cached:
+            logger.info(f"Cache HIT: technical/{symbol}")
+            return TechnicalResponse(**cached)
+        
+        logger.info(f"Cache MISS: technical/{symbol} - computing...")
         df = data_fetcher.get_dataframe(symbol, period="2y")
         analysis = technical_analyzer.analyze(df)
         analysis.symbol = symbol.upper()
         
-        return TechnicalResponse(
+        result = TechnicalResponse(
             symbol=analysis.symbol,
             trend=analysis.trend.value,
             trend_strength=analysis.trend_strength,
@@ -192,6 +209,10 @@ async def analyze_technical(symbol: str):
             resistance_levels=analysis.resistance_levels,
             key_observations=analysis.key_observations,
         )
+        
+        # Cache the result
+        cache.set(key, result.model_dump(), CACHE_TTL["technical"])
+        return result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -245,9 +266,17 @@ async def analyze_sentiment(symbol: str):
 async def get_signal(symbol: str):
     """Generate trading signal for a stock."""
     try:
+        # Check cache first
+        key = cache_key("signal", symbol.upper())
+        cached = cache.get(key)
+        if cached:
+            logger.info(f"Cache HIT: signal/{symbol}")
+            return SignalResponse(**cached)
+        
+        logger.info(f"Cache MISS: signal/{symbol} - computing...")
         signal = signal_generator.generate_signal(symbol, include_details=False)
         
-        return SignalResponse(
+        result = SignalResponse(
             symbol=signal.symbol,
             signal=signal.signal.value,
             confidence=signal.confidence,
@@ -262,6 +291,10 @@ async def get_signal(symbol: str):
             bearish_reasons=signal.bearish_reasons,
             disclaimer=signal.disclaimer,
         )
+        
+        # Cache the result
+        cache.set(key, result.model_dump(), CACHE_TTL["signal"])
+        return result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -274,10 +307,18 @@ async def predict_price(
 ):
     """Predict future price for a stock."""
     try:
+        # Check cache first
+        key = cache_key("prediction", symbol.upper(), days=days)
+        cached = cache.get(key)
+        if cached:
+            logger.info(f"Cache HIT: predict/{symbol}")
+            return PredictionResponse(**cached)
+        
+        logger.info(f"Cache MISS: predict/{symbol} - computing (this may take a while)...")
         df = data_fetcher.get_dataframe(symbol, period="2y")
         prediction = prediction_engine.predict(df, symbol, horizon_days=days, include_daily=False)
         
-        return PredictionResponse(
+        result = PredictionResponse(
             symbol=prediction.symbol,
             current_price=prediction.current_price,
             predicted_price=prediction.predicted_price,
@@ -290,6 +331,10 @@ async def predict_price(
             volatility_forecast=prediction.volatility_forecast,
             disclaimer=prediction.disclaimer,
         )
+        
+        # Cache for longer since predictions are expensive
+        cache.set(key, result.model_dump(), CACHE_TTL["prediction"])
+        return result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -299,9 +344,17 @@ async def predict_price(
 async def assess_risk(symbol: str):
     """Assess risk for a stock."""
     try:
+        # Check cache first
+        key = cache_key("risk", symbol.upper())
+        cached = cache.get(key)
+        if cached:
+            logger.info(f"Cache HIT: risk/{symbol}")
+            return RiskResponse(**cached)
+        
+        logger.info(f"Cache MISS: risk/{symbol} - computing...")
         assessment = risk_assessor.assess(symbol)
         
-        return RiskResponse(
+        result = RiskResponse(
             symbol=assessment.symbol,
             overall_risk_level=assessment.overall_risk_level.value,
             overall_risk_score=assessment.overall_risk_score,
@@ -314,6 +367,10 @@ async def assess_risk(symbol: str):
             warnings=assessment.warnings,
             recommendations=assessment.recommendations,
         )
+        
+        # Cache the result
+        cache.set(key, result.model_dump(), CACHE_TTL["risk"])
+        return result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -323,13 +380,14 @@ async def assess_risk(symbol: str):
 async def scan_market(
     scan_type: str = Query("momentum", description="Scan type: momentum, value, oversold, dividend"),
     max_results: int = Query(10, ge=1, le=50, description="Maximum results"),
-    market: str = Query("US", description="Market: US or IN (India - NSE/BSE)"),
+    market: str = Query("IN", description="Market: IN (India - NSE/BSE). Only Indian market is supported."),
 ):
-    """Scan market for opportunities. Use market=IN for Indian stocks."""
+    """Scan Indian market (NSE/BSE) for opportunities."""
     try:
         from invest_ink.scanner.market import MarketScanner
         st = ScanType(scan_type)
-        scanner = MarketScanner(market=market.upper())
+        # Always use Indian market scanner
+        scanner = MarketScanner()
         criteria = ScanCriteria(scan_type=st, max_results=max_results)
         summary = scanner.scan(criteria)
         

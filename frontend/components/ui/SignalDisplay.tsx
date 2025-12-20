@@ -97,13 +97,13 @@ export function SignalDisplay({ signal, compact = false }: SignalDisplayProps) {
         <div className="p-3 rounded-lg bg-card/50">
           <div className="text-xs text-muted-foreground mb-1">Target Price</div>
           <div className="text-lg font-semibold text-success">
-            {signal.target_price ? formatCurrency(signal.target_price) : 'N/A'}
+            {signal.target_price ? `₹${signal.target_price.toLocaleString('en-IN')}` : 'N/A'}
           </div>
         </div>
         <div className="p-3 rounded-lg bg-card/50">
           <div className="text-xs text-muted-foreground mb-1">Stop Loss</div>
           <div className="text-lg font-semibold text-danger">
-            {signal.stop_loss ? formatCurrency(signal.stop_loss) : 'N/A'}
+            {signal.stop_loss ? `₹${signal.stop_loss.toLocaleString('en-IN')}` : 'N/A'}
           </div>
         </div>
         <div className="p-3 rounded-lg bg-card/50">
@@ -115,7 +115,7 @@ export function SignalDisplay({ signal, compact = false }: SignalDisplayProps) {
         <div className="p-3 rounded-lg bg-card/50">
           <div className="text-xs text-muted-foreground mb-1">Risk/Reward</div>
           <div className="text-lg font-semibold">
-            {signal.risk_reward_ratio?.toFixed(2) || 'N/A'}
+            {signal.risk_reward_ratio ? signal.risk_reward_ratio.toFixed(2) : 'N/A'}
           </div>
         </div>
       </div>

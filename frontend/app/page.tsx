@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useSession } from 'next-auth/react';
 import { motion } from 'framer-motion';
 import {
   TrendingUp,
@@ -10,6 +11,7 @@ import {
   AlertTriangle,
   Zap,
   ArrowRight,
+  Briefcase,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
@@ -18,13 +20,14 @@ import { Button } from '@/components/ui/Button';
 import { Loading } from '@/components/ui/Loading';
 import { MiniQuote } from '@/components/ui/StockPrice';
 import { cn } from '@/lib/utils';
-import { useAppStore, formatPrice, formatIndianNumber } from '@/lib/store';
+import { useAppStore, formatIndianNumber } from '@/lib/store';
 import api from '@/lib/api';
 
 export default function Dashboard() {
-  const { market, watchlist, currency } = useAppStore();
+  const { data: session } = useSession();
+  const { watchlist } = useAppStore();
 
-  // Fetch market data based on selected market
+  // Fetch watchlist quotes
   const { data: quotes, isLoading: quotesLoading } = useQuery({
     queryKey: ['quotes', watchlist],
     queryFn: async () => {
@@ -38,22 +41,92 @@ export default function Dashboard() {
     refetchInterval: 60000,
   });
 
-  // Fetch scanner results based on market
+  // Fetch scanner results for Indian market
   const { data: scanResults, isLoading: scanLoading } = useQuery({
-    queryKey: ['scan', 'momentum', market],
-    queryFn: () => api.scan('momentum', 5, market),
+    queryKey: ['scan', 'momentum'],
+    queryFn: () => api.scan('momentum', 5),
   });
 
-  // Mock portfolio stats (will be replaced with real data)
-  const portfolioValue = market === 'IN' ? 1274503.20 : 127450.32;
-  const dailyChange = market === 'IN' ? 23415.00 : 2341.50;
-  const dailyChangePercent = 1.87;
+  // Fetch user portfolio data
+  const { data: portfolios } = useQuery({
+    queryKey: ['portfolios'],
+    queryFn: async () => {
+      const res = await fetch('/api/portfolio');
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!session,
+  });
 
-  const formatValue = (value: number) => {
-    if (market === 'IN') {
-      return formatIndianNumber(value);
-    }
-    return formatPrice(value, market);
+  // Fetch signals for watchlist
+  const { data: signals } = useQuery({
+    queryKey: ['watchlist-signals', watchlist],
+    queryFn: async () => {
+      const results = await Promise.allSettled(
+        watchlist.slice(0, 10).map((symbol) => api.getSignal(symbol))
+      );
+      return results
+        .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
+        .map((r) => r.value);
+    },
+    staleTime: 5 * 60 * 1000, // Cache for 5 mins
+  });
+
+  // Calculate portfolio stats from real data
+  const defaultPortfolio = portfolios?.[0];
+  const holdings = defaultPortfolio?.holdings || [];
+  
+  // Calculate real portfolio values
+  const { data: holdingsWithPrices } = useQuery({
+    queryKey: ['holdings-prices-dashboard', defaultPortfolio?.id],
+    queryFn: async () => {
+      if (!holdings.length) return [];
+      const pricesPromises = holdings.map(async (h: any) => {
+        try {
+          const quote = await api.getQuote(h.symbol);
+          return {
+            ...h,
+            currentPrice: quote.price,
+            value: Number(h.quantity) * quote.price,
+            dayChange: quote.change_percent,
+          };
+        } catch {
+          return { ...h, currentPrice: Number(h.avgCost), value: Number(h.quantity) * Number(h.avgCost), dayChange: 0 };
+        }
+      });
+      return Promise.all(pricesPromises);
+    },
+    enabled: holdings.length > 0,
+    staleTime: 60000,
+  });
+
+  const portfolioValue = holdingsWithPrices?.reduce((sum: number, h: any) => sum + (h.value || 0), 0) || 0;
+  const totalCost = holdings.reduce((sum: number, h: any) => sum + (Number(h.quantity) * Number(h.avgCost)), 0);
+  const totalPnL = portfolioValue - totalCost;
+  const totalPnLPercent = totalCost > 0 ? ((portfolioValue - totalCost) / totalCost) * 100 : 0;
+  const dailyChange = holdingsWithPrices?.reduce((sum: number, h: any) => {
+    const dayChangePct = h.dayChange || 0;
+    return sum + ((h.value || 0) * dayChangePct / 100);
+  }, 0) || 0;
+  const dailyChangePercent = portfolioValue > 0 ? (dailyChange / portfolioValue) * 100 : 0;
+
+  // Calculate signal stats from real data
+  const buySignals = signals?.filter((s) => s.signal.toLowerCase().includes('buy')).length || 0;
+  const sellSignals = signals?.filter((s) => s.signal.toLowerCase().includes('sell')).length || 0;
+  const holdSignals = signals?.filter((s) => 
+    s.signal.toLowerCase().includes('hold') || s.signal.toLowerCase().includes('neutral')
+  ).length || 0;
+  const totalSignals = buySignals + sellSignals + holdSignals;
+
+  // Calculate average risk from portfolio (simplified)
+  const avgRiskScore = signals?.length 
+    ? Math.round(signals.reduce((acc, s) => acc + (100 - s.confidence), 0) / signals.length)
+    : 50;
+
+  const getRiskLevel = (score: number) => {
+    if (score < 30) return 'Low Risk';
+    if (score < 60) return 'Moderate Risk';
+    return 'High Risk';
   };
 
   return (
@@ -63,7 +136,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-3xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground mt-1">
-            Welcome back! Here's your {market === 'IN' ? '🇮🇳 Indian' : '🇺🇸 US'} market overview.
+            Welcome back! Here's your 🇮🇳 Indian market overview.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -76,35 +149,49 @@ export default function Dashboard() {
 
       {/* Portfolio Overview */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="md:col-span-2" glow={dailyChange >= 0 ? 'success' : 'danger'}>
+        <Card className="md:col-span-2" glow={totalPnL >= 0 ? 'success' : 'danger'}>
           <CardContent>
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Portfolio Value</p>
-                <motion.h2
-                  key={portfolioValue}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-4xl font-bold"
-                >
-                  {formatValue(portfolioValue)}
-                </motion.h2>
-                <div
-                  className={cn(
-                    'flex items-center gap-2 mt-2',
-                    dailyChange >= 0 ? 'text-success' : 'text-danger'
-                  )}
-                >
-                  {dailyChange >= 0 ? (
-                    <TrendingUp className="w-5 h-5" />
-                  ) : (
-                    <TrendingDown className="w-5 h-5" />
-                  )}
-                  <span className="text-lg font-semibold">
-                    {formatValue(Math.abs(dailyChange))} ({dailyChangePercent >= 0 ? '+' : ''}{dailyChangePercent.toFixed(2)}%)
-                  </span>
-                  <span className="text-sm text-muted-foreground">today</span>
-                </div>
+                {session && portfolioValue > 0 ? (
+                  <>
+                    <motion.h2
+                      key={portfolioValue}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="text-4xl font-bold"
+                    >
+                      {formatIndianNumber(portfolioValue)}
+                    </motion.h2>
+                    <div
+                      className={cn(
+                        'flex items-center gap-2 mt-2',
+                        dailyChange >= 0 ? 'text-success' : 'text-danger'
+                      )}
+                    >
+                      {dailyChange >= 0 ? (
+                        <TrendingUp className="w-5 h-5" />
+                      ) : (
+                        <TrendingDown className="w-5 h-5" />
+                      )}
+                      <span className="text-lg font-semibold">
+                        {formatIndianNumber(Math.abs(dailyChange))} ({dailyChangePercent >= 0 ? '+' : ''}{dailyChangePercent.toFixed(2)}%)
+                      </span>
+                      <span className="text-sm text-muted-foreground">today</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-2">
+                    <p className="text-2xl font-bold text-muted-foreground">--</p>
+                    <Link href={session ? '/portfolio' : '/login'}>
+                      <Button variant="outline" size="sm" className="mt-2">
+                        <Briefcase className="w-4 h-4 mr-2" />
+                        {session ? 'Add Holdings' : 'Sign in to track'}
+                      </Button>
+                    </Link>
+                  </div>
+                )}
               </div>
               <div className="p-3 bg-primary/10 rounded-xl">
                 <Activity className="w-6 h-6 text-primary" />
@@ -119,12 +206,16 @@ export default function Dashboard() {
               <p className="text-sm text-muted-foreground">Active Signals</p>
               <Target className="w-5 h-5 text-primary" />
             </div>
-            <div className="text-3xl font-bold">12</div>
-            <div className="flex items-center gap-2 mt-2 text-sm">
-              <Badge variant="success" size="sm">8 BUY</Badge>
-              <Badge variant="danger" size="sm">2 SELL</Badge>
-              <Badge variant="warning" size="sm">2 HOLD</Badge>
-            </div>
+            <div className="text-3xl font-bold">{totalSignals || '--'}</div>
+            {totalSignals > 0 ? (
+              <div className="flex items-center gap-2 mt-2 text-sm">
+                <Badge variant="success" size="sm">{buySignals} BUY</Badge>
+                <Badge variant="danger" size="sm">{sellSignals} SELL</Badge>
+                <Badge variant="warning" size="sm">{holdSignals} HOLD</Badge>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground mt-2">Loading signals...</p>
+            )}
           </CardContent>
         </Card>
 
@@ -134,8 +225,15 @@ export default function Dashboard() {
               <p className="text-sm text-muted-foreground">Risk Score</p>
               <AlertTriangle className="w-5 h-5 text-warning" />
             </div>
-            <div className="text-3xl font-bold text-warning">54</div>
-            <p className="text-sm text-muted-foreground mt-2">Moderate Risk</p>
+            <div className={cn(
+              'text-3xl font-bold',
+              avgRiskScore < 30 ? 'text-success' : avgRiskScore < 60 ? 'text-warning' : 'text-danger'
+            )}>
+              {signals?.length ? avgRiskScore : '--'}
+            </div>
+            <p className="text-sm text-muted-foreground mt-2">
+              {signals?.length ? getRiskLevel(avgRiskScore) : 'Analyzing...'}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -147,11 +245,11 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="w-5 h-5 text-primary" />
-              {market === 'IN' ? '🇮🇳' : '🇺🇸'} Watchlist
+              🇮🇳 Watchlist
             </CardTitle>
-            <Link href="/analyze">
+            <Link href="/watchlist">
               <Button variant="ghost" size="sm">
-                View All <ArrowRight className="w-4 h-4 ml-1" />
+                Manage <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
             </Link>
           </CardHeader>
@@ -171,7 +269,7 @@ export default function Dashboard() {
                       name={quote.name}
                       price={quote.price}
                       changePercent={quote.change_percent}
-                      currency={market === 'IN' ? '₹' : '$'}
+                      currency="₹"
                     />
                   </Link>
                 ))}
@@ -185,7 +283,7 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Target className="w-5 h-5 text-success" />
-              Top {market === 'IN' ? 'NSE' : 'US'} Momentum
+              Top NSE Momentum
             </CardTitle>
             <Link href="/scanner">
               <Button variant="ghost" size="sm">
@@ -224,7 +322,7 @@ export default function Dashboard() {
                         </div>
                         <div className="text-right">
                           <div className="font-semibold">
-                            {market === 'IN' ? '₹' : '$'}{result.price?.toLocaleString()}
+                            ₹{result.price?.toLocaleString('en-IN')}
                           </div>
                           <div
                             className={cn(
@@ -268,7 +366,7 @@ export default function Dashboard() {
                 </div>
                 <h3 className="font-semibold mb-1">Analyze Stock</h3>
                 <p className="text-xs text-muted-foreground">
-                  {market === 'IN' ? 'NSE/BSE' : 'NYSE/NASDAQ'} analysis
+                  NSE/BSE analysis
                 </p>
               </motion.div>
             </Link>
@@ -284,7 +382,7 @@ export default function Dashboard() {
                 </div>
                 <h3 className="font-semibold mb-1">Market Scanner</h3>
                 <p className="text-xs text-muted-foreground">
-                  Find {market === 'IN' ? 'Indian' : 'US'} opportunities
+                  Find Indian opportunities
                 </p>
               </motion.div>
             </Link>
@@ -312,7 +410,7 @@ export default function Dashboard() {
                 className="p-4 rounded-xl bg-gradient-to-br from-warning/10 to-orange-600/10 border border-warning/20 cursor-pointer group"
               >
                 <div className="w-12 h-12 rounded-lg bg-warning/20 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                  <AlertTriangle className="w-6 h-6 text-warning" />
+                  <Briefcase className="w-6 h-6 text-warning" />
                 </div>
                 <h3 className="font-semibold mb-1">My Portfolio</h3>
                 <p className="text-xs text-muted-foreground">

@@ -17,7 +17,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, SignalBadge } from '@/components/ui/Badge';
 import { Loading } from '@/components/ui/Loading';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { formatPercent, cn } from '@/lib/utils';
 import api from '@/lib/api';
 
 const scanTypes = [
@@ -36,6 +36,8 @@ export default function ScannerPage() {
     queryFn: () => api.scan(selectedType, maxResults),
   });
 
+  const formatSymbol = (symbol: string) => symbol.replace('.NS', '').replace('.BO', '');
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -43,10 +45,10 @@ export default function ScannerPage() {
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-3">
             <ScanLine className="w-8 h-8 text-primary" />
-            Market Scanner
+            🇮🇳 Market Scanner
           </h1>
           <p className="text-muted-foreground mt-1">
-            Find trading opportunities matching your strategy
+            Find NSE/BSE trading opportunities matching your strategy
           </p>
         </div>
 
@@ -119,7 +121,7 @@ export default function ScannerPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <Loading text={`Scanning for ${selectedType} stocks...`} className="py-20" />
+            <Loading text={`Scanning Indian market for ${selectedType} stocks...`} className="py-20" />
           ) : scanResults?.results.length ? (
             <div className="overflow-x-auto">
               <table className="w-full">
@@ -162,16 +164,16 @@ export default function ScannerPage() {
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold">
-                            {result.symbol.slice(0, 2)}
+                            {formatSymbol(result.symbol).slice(0, 2)}
                           </div>
-                          <span className="font-semibold">{result.symbol}</span>
+                          <span className="font-semibold">{formatSymbol(result.symbol)}</span>
                         </div>
                       </td>
                       <td className="py-4 px-4 text-muted-foreground">
                         {result.name?.slice(0, 25) || '-'}
                       </td>
                       <td className="py-4 px-4 text-right font-mono font-semibold">
-                        {formatCurrency(result.price)}
+                        ₹{result.price.toLocaleString('en-IN')}
                       </td>
                       <td className="py-4 px-4 text-right">
                         <span
@@ -211,4 +213,3 @@ export default function ScannerPage() {
     </div>
   );
 }
-

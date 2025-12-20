@@ -20,9 +20,12 @@ import { RiskGauge, MetricBar } from '@/components/ui/RiskGauge';
 import { formatPercent, cn } from '@/lib/utils';
 import api from '@/lib/api';
 
+// Default Indian stock
+const DEFAULT_SYMBOL = 'RELIANCE.NS';
+
 export default function RiskPage() {
-  const [symbol, setSymbol] = useState('AAPL');
-  const [searchInput, setSearchInput] = useState('AAPL');
+  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
+  const [searchInput, setSearchInput] = useState('RELIANCE');
 
   const { data: risk, isLoading } = useQuery({
     queryKey: ['risk', symbol],
@@ -33,9 +36,15 @@ export default function RiskPage() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
-      setSymbol(searchInput.toUpperCase());
+      let newSymbol = searchInput.toUpperCase();
+      if (!newSymbol.includes('.')) {
+        newSymbol = `${newSymbol}.NS`;
+      }
+      setSymbol(newSymbol);
     }
   };
+
+  const displaySymbol = symbol.replace('.NS', '').replace('.BO', '');
 
   const getRiskColor = (level: string) => {
     const l = level.toLowerCase();
@@ -54,7 +63,7 @@ export default function RiskPage() {
             Risk Center
           </h1>
           <p className="text-muted-foreground mt-1">
-            Comprehensive risk analysis and volatility metrics
+            Comprehensive risk analysis for NSE/BSE stocks
           </p>
         </div>
 
@@ -65,7 +74,7 @@ export default function RiskPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value.toUpperCase())}
-              placeholder="Enter symbol..."
+              placeholder="e.g., RELIANCE, TCS"
               className="w-48 h-10 pl-10 pr-4 bg-secondary rounded-lg border border-border focus:border-primary outline-none text-sm"
             />
           </div>
@@ -80,7 +89,7 @@ export default function RiskPage() {
           {/* Main Risk Gauge */}
           <Card className="lg:col-span-1">
             <CardHeader>
-              <CardTitle className="text-center">Overall Risk</CardTitle>
+              <CardTitle className="text-center">{displaySymbol} Risk</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col items-center pb-8">
               <RiskGauge
@@ -252,11 +261,10 @@ export default function RiskPage() {
       ) : (
         <Card>
           <CardContent className="py-20 text-center text-muted-foreground">
-            Enter a stock symbol to analyze its risk profile
+            Enter an NSE/BSE stock symbol to analyze its risk profile
           </CardContent>
         </Card>
       )}
     </div>
   );
 }
-

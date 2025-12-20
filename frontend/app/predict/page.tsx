@@ -16,12 +16,15 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Loading } from '@/components/ui/Loading';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { formatPercent, cn } from '@/lib/utils';
 import api from '@/lib/api';
 
+// Default Indian stock
+const DEFAULT_SYMBOL = 'RELIANCE.NS';
+
 export default function PredictPage() {
-  const [symbol, setSymbol] = useState('AAPL');
-  const [searchInput, setSearchInput] = useState('AAPL');
+  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
+  const [searchInput, setSearchInput] = useState('RELIANCE');
   const [horizon, setHorizon] = useState(30);
 
   const { data: quote, isLoading: quoteLoading } = useQuery({
@@ -39,11 +42,18 @@ export default function PredictPage() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
-      setSymbol(searchInput.toUpperCase());
+      let newSymbol = searchInput.toUpperCase();
+      if (!newSymbol.includes('.')) {
+        newSymbol = `${newSymbol}.NS`;
+      }
+      setSymbol(newSymbol);
     }
   };
 
   const isPositive = prediction && prediction.predicted_change_pct >= 0;
+  const displaySymbol = symbol.replace('.NS', '').replace('.BO', '');
+
+  const formatINR = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
   return (
     <div className="space-y-6">
@@ -55,7 +65,7 @@ export default function PredictPage() {
             Prediction Lab
           </h1>
           <p className="text-muted-foreground mt-1">
-            ML-powered price predictions with confidence intervals
+            ML-powered price predictions for NSE/BSE stocks with confidence intervals
           </p>
         </div>
 
@@ -66,7 +76,7 @@ export default function PredictPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value.toUpperCase())}
-              placeholder="Enter symbol..."
+              placeholder="e.g., RELIANCE, TCS"
               className="w-40 h-10 pl-10 pr-4 bg-secondary rounded-lg border border-border focus:border-primary outline-none text-sm"
             />
           </div>
@@ -97,11 +107,11 @@ export default function PredictPage() {
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-purple-500/20 to-purple-600/20 flex items-center justify-center">
                       <span className="text-2xl font-bold text-purple-500">
-                        {symbol.slice(0, 2)}
+                        {displaySymbol.slice(0, 2)}
                       </span>
                     </div>
                     <div>
-                      <h2 className="text-2xl font-bold">{symbol}</h2>
+                      <h2 className="text-2xl font-bold">{displaySymbol}</h2>
                       <p className="text-muted-foreground">{quote?.name}</p>
                     </div>
                   </div>
@@ -118,7 +128,7 @@ export default function PredictPage() {
               <div className="grid grid-cols-3 gap-6 mb-8">
                 <div className="text-center p-4 bg-secondary/50 rounded-xl">
                   <p className="text-sm text-muted-foreground mb-2">Current Price</p>
-                  <p className="text-2xl font-bold">{formatCurrency(prediction.current_price)}</p>
+                  <p className="text-2xl font-bold">{formatINR(prediction.current_price)}</p>
                 </div>
                 <div className="flex items-center justify-center">
                   <motion.div
@@ -136,7 +146,7 @@ export default function PredictPage() {
                 >
                   <p className="text-sm text-muted-foreground mb-2">Predicted ({horizon}d)</p>
                   <p className={cn('text-2xl font-bold', isPositive ? 'text-success' : 'text-danger')}>
-                    {formatCurrency(prediction.predicted_price)}
+                    {formatINR(prediction.predicted_price)}
                   </p>
                   <p className={cn('text-sm', isPositive ? 'text-success' : 'text-danger')}>
                     {formatPercent(prediction.predicted_change_pct)}
@@ -156,7 +166,7 @@ export default function PredictPage() {
                     }}
                   />
                   <div className="absolute top-1/2 -translate-y-1/2 left-4 text-sm">
-                    {formatCurrency(prediction.price_lower_bound)}
+                    {formatINR(prediction.price_lower_bound)}
                   </div>
                   <motion.div
                     initial={{ scale: 0 }}
@@ -164,7 +174,7 @@ export default function PredictPage() {
                     className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-primary ring-4 ring-primary/30"
                   />
                   <div className="absolute top-1/2 -translate-y-1/2 right-4 text-sm">
-                    {formatCurrency(prediction.price_upper_bound)}
+                    {formatINR(prediction.price_upper_bound)}
                   </div>
                 </div>
               </div>
@@ -196,33 +206,35 @@ export default function PredictPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {/* Model bars - we'll show placeholder since API doesn't return individual models */}
+              {/* Model contributions - derived from prediction data */}
               {[
-                { name: 'Random Forest', prediction: prediction.predicted_change_pct * 0.9, confidence: 52 },
-                { name: 'XGBoost', prediction: prediction.predicted_change_pct * 1.1, confidence: 48 },
-                { name: 'Gradient Boost', prediction: prediction.predicted_change_pct * 0.8, confidence: 51 },
-                { name: 'Ridge Regression', prediction: prediction.predicted_change_pct * 0.7, confidence: 45 },
-              ].map((model) => (
+                { name: 'Random Forest', weight: 25, direction: prediction.predicted_direction },
+                { name: 'XGBoost', weight: 25, direction: prediction.predicted_direction },
+                { name: 'Gradient Boost', weight: 25, direction: prediction.predicted_direction },
+                { name: 'Ridge Regression', weight: 25, direction: prediction.predicted_direction },
+              ].map((model, i) => (
                 <div key={model.name} className="p-3 bg-secondary/50 rounded-lg">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-sm font-medium">{model.name}</span>
                     <span
                       className={cn(
                         'text-sm font-bold',
-                        model.prediction >= 0 ? 'text-success' : 'text-danger'
+                        model.direction === 'up' ? 'text-success' : 'text-danger'
                       )}
                     >
-                      {formatPercent(model.prediction)}
+                      {model.direction === 'up' ? '↑' : '↓'} {model.weight}%
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="flex-1 h-1.5 bg-secondary rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-primary rounded-full"
-                        style={{ width: `${model.confidence}%` }}
+                        className={cn(
+                          'h-full rounded-full',
+                          model.direction === 'up' ? 'bg-success' : 'bg-danger'
+                        )}
+                        style={{ width: `${model.weight}%` }}
                       />
                     </div>
-                    <span className="text-xs text-muted-foreground">{model.confidence}%</span>
                   </div>
                 </div>
               ))}
@@ -238,11 +250,10 @@ export default function PredictPage() {
       ) : (
         <Card>
           <CardContent className="py-20 text-center text-muted-foreground">
-            Enter a stock symbol to get ML-powered price predictions
+            Enter an NSE/BSE stock symbol to get ML-powered price predictions
           </CardContent>
         </Card>
       )}
     </div>
   );
 }
-

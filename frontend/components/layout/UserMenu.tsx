@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState } from 'react';
 import { User, LogOut, Settings, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 export function UserMenu() {
   const { data: session, status } = useSession();
@@ -35,10 +36,12 @@ export function UserMenu() {
         className="flex items-center gap-2 p-1 pr-3 rounded-lg bg-secondary hover:bg-accent transition-colors"
       >
         {session.user?.image ? (
-          <img
+          <Image
             src={session.user.image}
             alt={session.user.name || 'User'}
-            className="w-8 h-8 rounded-lg object-cover"
+            width={32}
+            height={32}
+            className="rounded-lg object-cover"
           />
         ) : (
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">

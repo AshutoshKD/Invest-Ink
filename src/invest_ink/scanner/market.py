@@ -1,7 +1,7 @@
 """
 Market Scanner.
 
-Scans the market for investment opportunities based on:
+Scans the Indian market (NSE/BSE) for investment opportunities based on:
 - Technical setups
 - Fundamental value
 - Momentum
@@ -39,9 +39,9 @@ class ScanType(Enum):
 class ScanCriteria:
     """Criteria for market scan."""
     scan_type: ScanType
-    min_price: float = 5.0
-    max_price: float = 10000.0
-    min_volume: int = 100000
+    min_price: float = 10.0  # ₹10 minimum for Indian stocks
+    max_price: float = 50000.0  # ₹50,000 max
+    min_volume: int = 50000  # Lower volume threshold for Indian market
     min_market_cap: float | None = None
     max_market_cap: float | None = None
     sectors: list[str] | None = None
@@ -89,7 +89,7 @@ class ScanSummary:
 
 class MarketScanner:
     """
-    Scans market for investment opportunities.
+    Scans Indian market (NSE/BSE) for investment opportunities.
     
     Supports various scan types:
     - Momentum: Stocks with strong price momentum
@@ -97,36 +97,14 @@ class MarketScanner:
     - Quality: High-quality businesses
     - Growth: High growth stocks
     - Oversold: Technically oversold stocks
-    - Overbought: Technically overbought (for potential shorts/exits)
+    - Overbought: Technically overbought (for potential exits)
     - Breakout: Stocks breaking key levels
     - Dividend: High dividend yield stocks
-    
-    Supports markets:
-    - US: NYSE, NASDAQ stocks
-    - IN: NSE, BSE Indian stocks
     """
 
-    # US Market Universe (default)
-    US_UNIVERSE = [
-        # Major Tech (most liquid)
-        "AAPL", "MSFT", "NVDA", "META", "TSLA", "AMD",
-        # Major Finance
-        "JPM", "V", "MA", "GS",
-        # Major Healthcare
-        "JNJ", "UNH", "LLY", "ABBV",
-        # Major Consumer
-        "WMT", "COST", "HD", "MCD",
-        # Major Industrial
-        "CAT", "BA", "HON", "GE",
-        # Major Energy
-        "XOM", "CVX",
-        # ETFs (very liquid)
-        "SPY", "QQQ",
-    ]
-
-    # Indian Market Universe (Nifty 50 + popular stocks)
-    # Note: Add .NS suffix for NSE, .BO for BSE
-    INDIA_UNIVERSE = [
+    # Indian Market Universe - Nifty 50 + Popular stocks
+    # Note: .NS suffix for NSE, .BO for BSE
+    DEFAULT_UNIVERSE = [
         # Nifty 50 - Top 30 by market cap (NSE)
         "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS",
         "HINDUNILVR.NS", "SBIN.NS", "BHARTIARTL.NS", "ITC.NS", "KOTAKBANK.NS",
@@ -136,32 +114,23 @@ class MarketScanner:
         "TATAMOTORS.NS", "ADANIENT.NS", "ADANIPORTS.NS", "TATASTEEL.NS", "JSWSTEEL.NS",
         # Popular mid-caps
         "ZOMATO.NS", "PAYTM.NS", "NYKAA.NS", "DMART.NS", "IRCTC.NS",
+        "BAJAJ-AUTO.NS", "DRREDDY.NS", "CIPLA.NS", "DIVISLAB.NS", "EICHERMOT.NS",
+        "GRASIM.NS", "INDUSINDBK.NS", "HEROMOTOCO.NS", "TECHM.NS", "APOLLOHOSP.NS",
         # Indian ETFs
         "NIFTYBEES.NS", "BANKBEES.NS",
     ]
 
-    # Default to US market
-    DEFAULT_UNIVERSE = US_UNIVERSE
-
     # Request delay to avoid rate limiting (seconds)
     REQUEST_DELAY = 0.5
 
-    def __init__(self, universe: list[str] | None = None, market: str = "US"):
+    def __init__(self, universe: list[str] | None = None):
         """
-        Initialize scanner.
+        Initialize scanner for Indian market.
         
         Args:
-            universe: Custom list of symbols to scan
-            market: Market to scan - "US" or "IN" (India)
+            universe: Custom list of symbols to scan (defaults to Nifty 50+)
         """
-        if universe:
-            self.universe = universe
-        elif market.upper() == "IN":
-            self.universe = self.INDIA_UNIVERSE
-        else:
-            self.universe = self.US_UNIVERSE
-        
-        self.market = market.upper()
+        self.universe = universe or self.DEFAULT_UNIVERSE
         self.data_fetcher = data_fetcher
         self.technical = technical_analyzer
         self.fundamental = fundamental_analyzer
@@ -169,7 +138,7 @@ class MarketScanner:
 
     def scan(self, criteria: ScanCriteria) -> ScanSummary:
         """
-        Scan market based on criteria.
+        Scan Indian market based on criteria.
         
         Args:
             criteria: Scan criteria including type and filters
@@ -177,7 +146,7 @@ class MarketScanner:
         Returns:
             ScanSummary with matching stocks
         """
-        logger.info(f"Starting {criteria.scan_type.value} scan")
+        logger.info(f"Starting {criteria.scan_type.value} scan on Indian market")
         
         # Get market conditions first
         market_conditions = self._get_market_conditions()
@@ -442,20 +411,29 @@ class MarketScanner:
             return "AVOID"
 
     def _get_market_conditions(self) -> dict[str, Any]:
-        """Get current market conditions."""
+        """Get current Indian market conditions."""
         try:
-            spy = self.data_fetcher.get_quote("SPY")
-            vix = self.data_fetcher.get_quote("^VIX")
+            # Use Nifty 50 index for market conditions
+            nifty = self.data_fetcher.get_quote("^NSEI")
             
             return {
-                "spy_price": spy.price,
-                "spy_change": spy.change_percent,
-                "vix": vix.price,
-                "market_sentiment": "bullish" if spy.change_percent > 0 else "bearish",
-                "fear_level": "high" if vix.price > 25 else "moderate" if vix.price > 18 else "low",
+                "nifty50_price": nifty.price,
+                "nifty50_change": nifty.change_percent,
+                "market_sentiment": "bullish" if nifty.change_percent > 0 else "bearish",
+                "market": "NSE/BSE",
             }
         except Exception:
-            return {"error": "Could not fetch market conditions"}
+            try:
+                # Fallback to Nifty ETF
+                nifty_bees = self.data_fetcher.get_quote("NIFTYBEES.NS")
+                return {
+                    "niftybees_price": nifty_bees.price,
+                    "niftybees_change": nifty_bees.change_percent,
+                    "market_sentiment": "bullish" if nifty_bees.change_percent > 0 else "bearish",
+                    "market": "NSE/BSE",
+                }
+            except Exception:
+                return {"market": "NSE/BSE", "error": "Could not fetch market conditions"}
 
     def quick_scan(self, scan_type: str = "momentum") -> list[dict[str, Any]]:
         """Run a quick scan and return simplified results."""
@@ -483,6 +461,5 @@ class MarketScanner:
             return []
 
 
-# Global instance
+# Global instance - India market only
 market_scanner = MarketScanner()
-

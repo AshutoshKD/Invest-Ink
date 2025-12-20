@@ -8,15 +8,14 @@ import {
   TrendingUp,
   Zap,
   Check,
-  DollarSign,
-  Percent,
   Activity,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Loading } from '@/components/ui/Loading';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { formatIndianNumber } from '@/lib/store';
+import { formatPercent, cn } from '@/lib/utils';
 import api from '@/lib/api';
 
 const riskIcons = {
@@ -52,6 +51,8 @@ export default function StarterPage() {
     queryFn: () => api.getStarterPortfolios(),
   });
 
+  const formatSymbol = (symbol: string) => symbol.replace('.NS', '').replace('.BO', '');
+
   if (isLoading) {
     return <Loading text="Loading starter portfolios..." className="py-20" />;
   }
@@ -66,7 +67,7 @@ export default function StarterPage() {
             Starter Portfolios
           </h1>
           <p className="text-muted-foreground mt-1">
-            Pre-built portfolios optimized for different risk profiles
+            Pre-built 🇮🇳 NSE/BSE portfolios optimized for different risk profiles
           </p>
         </div>
       </div>
@@ -121,7 +122,7 @@ export default function StarterPage() {
                           Expected Return
                         </div>
                         <div className="text-lg font-bold text-success">
-                          {formatPercent(portfolio.expected_return * 100)}
+                          {formatPercent(portfolio.expected_return)}
                         </div>
                       </div>
                       <div className="p-3 bg-card/50 rounded-lg">
@@ -130,23 +131,21 @@ export default function StarterPage() {
                           Volatility
                         </div>
                         <div className="text-lg font-bold">
-                          {(portfolio.expected_volatility * 100).toFixed(1)}%
+                          {portfolio.expected_volatility.toFixed(1)}%
                         </div>
                       </div>
                       <div className="p-3 bg-card/50 rounded-lg">
                         <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <Percent className="w-3 h-3" />
                           Sharpe Ratio
                         </div>
                         <div className="text-lg font-bold">{portfolio.expected_sharpe.toFixed(2)}</div>
                       </div>
                       <div className="p-3 bg-card/50 rounded-lg">
                         <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <DollarSign className="w-3 h-3" />
                           Min Investment
                         </div>
                         <div className="text-lg font-bold">
-                          {formatCurrency(portfolio.min_investment)}
+                          {formatIndianNumber(portfolio.min_investment)}
                         </div>
                       </div>
                     </div>
@@ -154,30 +153,37 @@ export default function StarterPage() {
                     {/* Allocation */}
                     <div className="mb-6">
                       <h4 className="text-sm font-medium mb-3">Allocation</h4>
-                      <div className="space-y-2">
+                      <div className="space-y-2 max-h-48 overflow-y-auto">
                         {Object.entries(portfolio.allocation)
+                          .filter(([symbol]) => symbol !== 'CASH')
                           .sort(([, a], [, b]) => b - a)
+                          .slice(0, 8)
                           .map(([symbol, allocation]) => (
                             <div key={symbol} className="flex items-center justify-between text-sm">
                               <div className="flex items-center gap-2">
                                 <div className="w-6 h-6 rounded bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                                  {symbol.slice(0, 2)}
+                                  {formatSymbol(symbol).slice(0, 2)}
                                 </div>
-                                <span>{symbol}</span>
+                                <span>{formatSymbol(symbol)}</span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <div className="w-20 h-1.5 bg-secondary rounded-full overflow-hidden">
+                                <div className="w-16 h-1.5 bg-secondary rounded-full overflow-hidden">
                                   <div
                                     className="h-full bg-primary rounded-full"
-                                    style={{ width: `${allocation * 100}%` }}
+                                    style={{ width: `${allocation}%` }}
                                   />
                                 </div>
-                                <span className="text-muted-foreground w-12 text-right">
-                                  {(allocation * 100).toFixed(0)}%
+                                <span className="text-muted-foreground w-10 text-right">
+                                  {allocation.toFixed(0)}%
                                 </span>
                               </div>
                             </div>
                           ))}
+                        {Object.keys(portfolio.allocation).length > 8 && (
+                          <p className="text-xs text-muted-foreground text-center py-1">
+                            +{Object.keys(portfolio.allocation).length - 8} more stocks
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -239,7 +245,7 @@ export default function StarterPage() {
                       {['conservative', 'moderate', 'aggressive'].map((key) => (
                         <td key={key} className="py-3 px-4 text-center font-semibold text-success">
                           {formatPercent(
-                            (portfolios[key as keyof typeof portfolios]?.expected_return || 0) * 100
+                            portfolios[key as keyof typeof portfolios]?.expected_return || 0
                           )}
                         </td>
                       ))}
@@ -249,8 +255,7 @@ export default function StarterPage() {
                       {['conservative', 'moderate', 'aggressive'].map((key) => (
                         <td key={key} className="py-3 px-4 text-center font-semibold">
                           {(
-                            (portfolios[key as keyof typeof portfolios]?.expected_volatility || 0) *
-                            100
+                            portfolios[key as keyof typeof portfolios]?.expected_volatility || 0
                           ).toFixed(1)}
                           %
                         </td>
@@ -270,7 +275,7 @@ export default function StarterPage() {
                       <td className="py-3 px-4 text-sm">Min Investment</td>
                       {['conservative', 'moderate', 'aggressive'].map((key) => (
                         <td key={key} className="py-3 px-4 text-center font-semibold">
-                          {formatCurrency(
+                          {formatIndianNumber(
                             portfolios[key as keyof typeof portfolios]?.min_investment || 0
                           )}
                         </td>
@@ -283,7 +288,18 @@ export default function StarterPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Disclaimer */}
+      <Card className="border-warning/30 bg-warning/5">
+        <CardContent className="pt-6">
+          <p className="text-sm text-muted-foreground">
+            <strong className="text-warning">Disclaimer:</strong> These portfolios are for educational
+            purposes only and do not constitute financial advice. Past performance is not indicative
+            of future results. Please consult a SEBI-registered financial advisor before making
+            investment decisions. All investments are subject to market risk.
+          </p>
+        </CardContent>
+      </Card>
     </div>
   );
 }
-
