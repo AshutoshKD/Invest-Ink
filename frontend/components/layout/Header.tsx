@@ -3,17 +3,26 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Bell, Settings, User, X } from 'lucide-react';
+import { Search, Bell, X } from 'lucide-react';
+import { MarketSelector } from './MarketSelector';
+import { UserMenu } from './UserMenu';
+import { useAppStore } from '@/lib/store';
 
 export function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
+  const { market } = useAppStore();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      router.push(`/analyze?symbol=${searchQuery.toUpperCase()}`);
+      // Add market suffix for Indian stocks if not present
+      let symbol = searchQuery.toUpperCase();
+      if (market === 'IN' && !symbol.includes('.')) {
+        symbol = `${symbol}.NS`;
+      }
+      router.push(`/analyze?symbol=${symbol}`);
       setSearchQuery('');
       setSearchOpen(false);
     }
@@ -37,7 +46,11 @@ export function Header() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search stock symbol (e.g., AAPL, NVDA)"
+                  placeholder={
+                    market === 'IN'
+                      ? 'Search stock (e.g., RELIANCE, TCS)'
+                      : 'Search stock (e.g., AAPL, NVDA)'
+                  }
                   className="w-full h-10 pl-10 pr-10 bg-secondary rounded-lg border border-border focus:border-primary focus:ring-1 focus:ring-primary outline-none text-sm"
                   autoFocus
                 />
@@ -59,7 +72,7 @@ export function Header() {
                 className="flex items-center gap-2 h-10 px-4 bg-secondary rounded-lg border border-border hover:border-primary/50 transition-colors text-sm text-muted-foreground"
               >
                 <Search className="w-4 h-4" />
-                <span>Search symbol...</span>
+                <span>Search {market === 'IN' ? 'NSE/BSE' : 'US'} stocks...</span>
                 <kbd className="ml-4 px-2 py-0.5 bg-background rounded text-xs">⌘K</kbd>
               </motion.button>
             )}
@@ -67,11 +80,16 @@ export function Header() {
         </div>
 
         {/* Right side */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          {/* Market Selector */}
+          <MarketSelector />
+
           {/* Market Status */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary rounded-lg mr-4">
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary rounded-lg">
             <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
-            <span className="text-xs text-muted-foreground">Market Open</span>
+            <span className="text-xs text-muted-foreground">
+              {market === 'IN' ? 'NSE Open' : 'NYSE Open'}
+            </span>
           </div>
 
           {/* Notifications */}
@@ -80,18 +98,10 @@ export function Header() {
             <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary" />
           </button>
 
-          {/* Settings */}
-          <button className="w-10 h-10 rounded-lg bg-secondary hover:bg-accent flex items-center justify-center transition-colors">
-            <Settings className="w-5 h-5 text-muted-foreground" />
-          </button>
-
-          {/* Profile */}
-          <button className="w-10 h-10 rounded-lg bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center transition-transform hover:scale-105">
-            <User className="w-5 h-5 text-white" />
-          </button>
+          {/* User Menu */}
+          <UserMenu />
         </div>
       </div>
     </header>
   );
 }
-

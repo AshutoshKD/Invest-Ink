@@ -15,38 +15,46 @@ import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Badge, SignalBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Loading, CardSkeleton } from '@/components/ui/Loading';
+import { Loading } from '@/components/ui/Loading';
 import { MiniQuote } from '@/components/ui/StockPrice';
-import { formatCurrency, formatPercent, cn } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { useAppStore, formatPrice, formatIndianNumber } from '@/lib/store';
 import api from '@/lib/api';
 
-const WATCHLIST = ['AAPL', 'NVDA', 'MSFT', 'GOOGL', 'TSLA'];
-
 export default function Dashboard() {
-  // Fetch market data
+  const { market, watchlist, currency } = useAppStore();
+
+  // Fetch market data based on selected market
   const { data: quotes, isLoading: quotesLoading } = useQuery({
-    queryKey: ['quotes', WATCHLIST],
+    queryKey: ['quotes', watchlist],
     queryFn: async () => {
       const results = await Promise.allSettled(
-        WATCHLIST.map((symbol) => api.getQuote(symbol))
+        watchlist.slice(0, 5).map((symbol) => api.getQuote(symbol))
       );
       return results
         .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
         .map((r) => r.value);
     },
-    refetchInterval: 60000, // Refresh every minute
+    refetchInterval: 60000,
   });
 
-  // Fetch scanner results
+  // Fetch scanner results based on market
   const { data: scanResults, isLoading: scanLoading } = useQuery({
-    queryKey: ['scan', 'momentum'],
-    queryFn: () => api.scan('momentum', 5),
+    queryKey: ['scan', 'momentum', market],
+    queryFn: () => api.scan('momentum', 5, market),
   });
 
-  // Calculate portfolio stats (mock for now)
-  const portfolioValue = 127450.32;
-  const dailyChange = 2341.5;
+  // Mock portfolio stats (will be replaced with real data)
+  const portfolioValue = market === 'IN' ? 1274503.20 : 127450.32;
+  const dailyChange = market === 'IN' ? 23415.00 : 2341.50;
   const dailyChangePercent = 1.87;
+
+  const formatValue = (value: number) => {
+    if (market === 'IN') {
+      return formatIndianNumber(value);
+    }
+    return formatPrice(value, market);
+  };
 
   return (
     <div className="space-y-6">
@@ -55,7 +63,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-3xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground mt-1">
-            Welcome back! Here's your market overview.
+            Welcome back! Here's your {market === 'IN' ? '🇮🇳 Indian' : '🇺🇸 US'} market overview.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -74,11 +82,12 @@ export default function Dashboard() {
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Portfolio Value</p>
                 <motion.h2
+                  key={portfolioValue}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="text-4xl font-bold"
                 >
-                  {formatCurrency(portfolioValue)}
+                  {formatValue(portfolioValue)}
                 </motion.h2>
                 <div
                   className={cn(
@@ -92,7 +101,7 @@ export default function Dashboard() {
                     <TrendingDown className="w-5 h-5" />
                   )}
                   <span className="text-lg font-semibold">
-                    {formatCurrency(Math.abs(dailyChange))} ({formatPercent(dailyChangePercent)})
+                    {formatValue(Math.abs(dailyChange))} ({dailyChangePercent >= 0 ? '+' : ''}{dailyChangePercent.toFixed(2)}%)
                   </span>
                   <span className="text-sm text-muted-foreground">today</span>
                 </div>
@@ -138,7 +147,7 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="w-5 h-5 text-primary" />
-              Watchlist
+              {market === 'IN' ? '🇮🇳' : '🇺🇸'} Watchlist
             </CardTitle>
             <Link href="/analyze">
               <Button variant="ghost" size="sm">
@@ -162,6 +171,7 @@ export default function Dashboard() {
                       name={quote.name}
                       price={quote.price}
                       changePercent={quote.change_percent}
+                      currency={market === 'IN' ? '₹' : '$'}
                     />
                   </Link>
                 ))}
@@ -175,7 +185,7 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Target className="w-5 h-5 text-success" />
-              Top Momentum Picks
+              Top {market === 'IN' ? 'NSE' : 'US'} Momentum
             </CardTitle>
             <Link href="/scanner">
               <Button variant="ghost" size="sm">
@@ -192,7 +202,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="space-y-2">
-                {scanResults?.results.slice(0, 4).map((result, i) => (
+                {scanResults?.results?.slice(0, 4).map((result: any, i: number) => (
                   <motion.div
                     key={result.symbol}
                     initial={{ opacity: 0, x: -20 }}
@@ -203,31 +213,37 @@ export default function Dashboard() {
                       <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 hover:bg-secondary transition-colors">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold">
-                            {result.symbol.slice(0, 2)}
+                            {result.symbol.replace('.NS', '').replace('.BO', '').slice(0, 2)}
                           </div>
                           <div>
-                            <div className="font-semibold">{result.symbol}</div>
+                            <div className="font-semibold">{result.symbol.replace('.NS', '').replace('.BO', '')}</div>
                             <div className="text-xs text-muted-foreground">
                               {result.name?.slice(0, 20)}
                             </div>
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-semibold">{formatCurrency(result.price)}</div>
+                          <div className="font-semibold">
+                            {market === 'IN' ? '₹' : '$'}{result.price?.toLocaleString()}
+                          </div>
                           <div
                             className={cn(
                               'text-sm',
                               result.change_pct >= 0 ? 'text-success' : 'text-danger'
                             )}
                           >
-                            {formatPercent(result.change_pct)}
+                            {result.change_pct >= 0 ? '+' : ''}{result.change_pct?.toFixed(2)}%
                           </div>
                         </div>
-                        <SignalBadge signal={result.signal} />
+                        <SignalBadge signal={result.signal || 'HOLD'} />
                       </div>
                     </Link>
                   </motion.div>
-                ))}
+                )) || (
+                  <div className="text-center py-8 text-muted-foreground">
+                    No scan results available
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
@@ -252,7 +268,7 @@ export default function Dashboard() {
                 </div>
                 <h3 className="font-semibold mb-1">Analyze Stock</h3>
                 <p className="text-xs text-muted-foreground">
-                  Technical & fundamental analysis
+                  {market === 'IN' ? 'NSE/BSE' : 'NYSE/NASDAQ'} analysis
                 </p>
               </motion.div>
             </Link>
@@ -268,7 +284,7 @@ export default function Dashboard() {
                 </div>
                 <h3 className="font-semibold mb-1">Market Scanner</h3>
                 <p className="text-xs text-muted-foreground">
-                  Find opportunities now
+                  Find {market === 'IN' ? 'Indian' : 'US'} opportunities
                 </p>
               </motion.div>
             </Link>
@@ -289,7 +305,7 @@ export default function Dashboard() {
               </motion.div>
             </Link>
 
-            <Link href="/risk">
+            <Link href="/portfolio">
               <motion.div
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
@@ -298,9 +314,9 @@ export default function Dashboard() {
                 <div className="w-12 h-12 rounded-lg bg-warning/20 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                   <AlertTriangle className="w-6 h-6 text-warning" />
                 </div>
-                <h3 className="font-semibold mb-1">Risk Analysis</h3>
+                <h3 className="font-semibold mb-1">My Portfolio</h3>
                 <p className="text-xs text-muted-foreground">
-                  VaR & volatility metrics
+                  Track & manage holdings
                 </p>
               </motion.div>
             </Link>
@@ -310,4 +326,3 @@ export default function Dashboard() {
     </div>
   );
 }
-

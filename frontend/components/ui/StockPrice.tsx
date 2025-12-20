@@ -77,10 +77,12 @@ interface MiniQuoteProps {
   name?: string;
   price: number;
   changePercent: number;
+  currency?: string;
 }
 
-export function MiniQuote({ symbol, name, price, changePercent }: MiniQuoteProps) {
+export function MiniQuote({ symbol, name, price, changePercent, currency = '$' }: MiniQuoteProps) {
   const isPositive = changePercent >= 0;
+  const displaySymbol = symbol.replace('.NS', '').replace('.BO', '');
 
   return (
     <motion.div
@@ -93,12 +95,12 @@ export function MiniQuote({ symbol, name, price, changePercent }: MiniQuoteProps
       )}
     >
       <div className="flex items-center justify-between mb-2">
-        <span className="font-semibold text-foreground">{symbol}</span>
+        <span className="font-semibold text-foreground">{displaySymbol}</span>
         <span className={cn('text-sm font-medium', isPositive ? 'text-success' : 'text-danger')}>
           {formatPercent(changePercent)}
         </span>
       </div>
-      <div className="text-lg font-bold text-foreground">{formatCurrency(price)}</div>
+      <div className="text-lg font-bold text-foreground">{currency}{price.toLocaleString()}</div>
       {name && (
         <div className="text-xs text-muted-foreground truncate mt-1">{name}</div>
       )}

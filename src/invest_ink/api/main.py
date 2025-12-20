@@ -323,12 +323,15 @@ async def assess_risk(symbol: str):
 async def scan_market(
     scan_type: str = Query("momentum", description="Scan type: momentum, value, oversold, dividend"),
     max_results: int = Query(10, ge=1, le=50, description="Maximum results"),
+    market: str = Query("US", description="Market: US or IN (India - NSE/BSE)"),
 ):
-    """Scan market for opportunities."""
+    """Scan market for opportunities. Use market=IN for Indian stocks."""
     try:
+        from invest_ink.scanner.market import MarketScanner
         st = ScanType(scan_type)
+        scanner = MarketScanner(market=market.upper())
         criteria = ScanCriteria(scan_type=st, max_results=max_results)
-        summary = market_scanner.scan(criteria)
+        summary = scanner.scan(criteria)
         
         return ScanResponse(
             scan_type=summary.scan_type.value,
