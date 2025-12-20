@@ -71,17 +71,22 @@ def quote(symbol: str):
     
     change_color = "green" if q.change >= 0 else "red"
     
-    table = Table(title=f"📈 {q.symbol} - {q.name or 'N/A'}")
+    # Detect Indian stock (NSE/BSE)
+    is_indian = symbol.upper().endswith(".NS") or symbol.upper().endswith(".BO")
+    currency = "₹" if is_indian else "$"
+    market_flag = "🇮🇳" if is_indian else "🇺🇸"
+    
+    table = Table(title=f"{market_flag} {q.symbol} - {q.name or 'N/A'}")
     table.add_column("Metric", style="cyan")
     table.add_column("Value", style="white")
     
-    table.add_row("Price", f"${q.price:,.2f}")
+    table.add_row("Price", f"{currency}{q.price:,.2f}")
     table.add_row("Change", f"[{change_color}]{q.change:+.2f} ({q.change_percent:+.2f}%)[/{change_color}]")
     table.add_row("Volume", f"{q.volume:,}")
-    table.add_row("Market Cap", f"${q.market_cap:,.0f}" if q.market_cap else "N/A")
+    table.add_row("Market Cap", f"{currency}{q.market_cap:,.0f}" if q.market_cap else "N/A")
     table.add_row("P/E Ratio", f"{q.pe_ratio:.2f}" if q.pe_ratio else "N/A")
-    table.add_row("52W High", f"${q.fifty_two_week_high:,.2f}" if q.fifty_two_week_high else "N/A")
-    table.add_row("52W Low", f"${q.fifty_two_week_low:,.2f}" if q.fifty_two_week_low else "N/A")
+    table.add_row("52W High", f"{currency}{q.fifty_two_week_high:,.2f}" if q.fifty_two_week_high else "N/A")
+    table.add_row("52W Low", f"{currency}{q.fifty_two_week_low:,.2f}" if q.fifty_two_week_low else "N/A")
     
     console.print(table)
 
@@ -337,8 +342,9 @@ def risk(symbol: str):
 def scan(
     scan_type: str = typer.Option("momentum", "--type", "-t", help="Scan type: momentum, value, oversold, dividend"),
     max_results: int = typer.Option(10, "--max", "-m", help="Maximum results"),
+    market: str = typer.Option("US", "--market", help="Market: US or IN (India - NSE/BSE)"),
 ):
-    """Scan market for opportunities."""
+    """Scan market for opportunities. Use --market IN for Indian stocks (NSE/BSE)."""
     try:
         st = ScanType(scan_type)
     except ValueError:
@@ -346,16 +352,22 @@ def scan(
         console.print(f"Valid types: {', '.join(t.value for t in ScanType)}")
         raise typer.Exit(1)
     
+    # Import scanner with market selection
+    from invest_ink.scanner.market import MarketScanner
+    scanner = MarketScanner(market=market)
+    
+    market_name = "🇮🇳 India (NSE)" if market.upper() == "IN" else "🇺🇸 US"
+    
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
         console=console,
     ) as progress:
-        progress.add_task(f"Running {scan_type} scan...", total=None)
+        progress.add_task(f"Running {scan_type} scan on {market_name}...", total=None)
         criteria = ScanCriteria(scan_type=st, max_results=max_results)
-        summary = market_scanner.scan(criteria)
+        summary = scanner.scan(criteria)
     
-    console.print(f"\n[bold]🔍 {scan_type.upper()} Scan Results[/bold]")
+    console.print(f"\n[bold]🔍 {scan_type.upper()} Scan Results ({market_name})[/bold]")
     console.print(f"Scanned: {summary.total_scanned} | Matches: {summary.matches_found}")
     
     if summary.results:
@@ -367,6 +379,7 @@ def scan(
         table.add_column("Score", style="white")
         table.add_column("Signal", style="white")
         
+        currency = "₹" if market.upper() == "IN" else "$"
         for r in summary.results:
             change_color = "green" if r.change_pct >= 0 else "red"
             signal_color = "green" if "BUY" in r.signal else "red" if "SELL" in r.signal else "yellow"
@@ -374,7 +387,7 @@ def scan(
             table.add_row(
                 r.symbol,
                 (r.name or "N/A")[:20],
-                f"${r.price:.2f}",
+                f"{currency}{r.price:,.2f}",
                 f"[{change_color}]{r.change_pct:+.1f}%[/{change_color}]",
                 f"{r.overall_score:.1f}",
                 f"[{signal_color}]{r.signal}[/{signal_color}]",

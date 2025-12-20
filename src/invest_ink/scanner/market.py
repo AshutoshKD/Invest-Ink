@@ -100,11 +100,14 @@ class MarketScanner:
     - Overbought: Technically overbought (for potential shorts/exits)
     - Breakout: Stocks breaking key levels
     - Dividend: High dividend yield stocks
+    
+    Supports markets:
+    - US: NYSE, NASDAQ stocks
+    - IN: NSE, BSE Indian stocks
     """
 
-    # Universe of stocks to scan - reduced to avoid rate limits
-    # Using most liquid stocks that are less likely to hit rate limits
-    DEFAULT_UNIVERSE = [
+    # US Market Universe (default)
+    US_UNIVERSE = [
         # Major Tech (most liquid)
         "AAPL", "MSFT", "NVDA", "META", "TSLA", "AMD",
         # Major Finance
@@ -121,11 +124,44 @@ class MarketScanner:
         "SPY", "QQQ",
     ]
 
+    # Indian Market Universe (Nifty 50 + popular stocks)
+    # Note: Add .NS suffix for NSE, .BO for BSE
+    INDIA_UNIVERSE = [
+        # Nifty 50 - Top 30 by market cap (NSE)
+        "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS",
+        "HINDUNILVR.NS", "SBIN.NS", "BHARTIARTL.NS", "ITC.NS", "KOTAKBANK.NS",
+        "LT.NS", "HCLTECH.NS", "AXISBANK.NS", "ASIANPAINT.NS", "MARUTI.NS",
+        "SUNPHARMA.NS", "TITAN.NS", "ULTRACEMCO.NS", "BAJFINANCE.NS", "WIPRO.NS",
+        "NESTLEIND.NS", "ONGC.NS", "NTPC.NS", "POWERGRID.NS", "M&M.NS",
+        "TATAMOTORS.NS", "ADANIENT.NS", "ADANIPORTS.NS", "TATASTEEL.NS", "JSWSTEEL.NS",
+        # Popular mid-caps
+        "ZOMATO.NS", "PAYTM.NS", "NYKAA.NS", "DMART.NS", "IRCTC.NS",
+        # Indian ETFs
+        "NIFTYBEES.NS", "BANKBEES.NS",
+    ]
+
+    # Default to US market
+    DEFAULT_UNIVERSE = US_UNIVERSE
+
     # Request delay to avoid rate limiting (seconds)
     REQUEST_DELAY = 0.5
 
-    def __init__(self, universe: list[str] | None = None):
-        self.universe = universe or self.DEFAULT_UNIVERSE
+    def __init__(self, universe: list[str] | None = None, market: str = "US"):
+        """
+        Initialize scanner.
+        
+        Args:
+            universe: Custom list of symbols to scan
+            market: Market to scan - "US" or "IN" (India)
+        """
+        if universe:
+            self.universe = universe
+        elif market.upper() == "IN":
+            self.universe = self.INDIA_UNIVERSE
+        else:
+            self.universe = self.US_UNIVERSE
+        
+        self.market = market.upper()
         self.data_fetcher = data_fetcher
         self.technical = technical_analyzer
         self.fundamental = fundamental_analyzer
